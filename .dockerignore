@@ -1,0 +1,9 @@
+*
+!app
+!webapp
+!requirements.txt
+!entrypoint.sh
+!LICENSE
+!THIRD_PARTY.md
+**/__pycache__
+**/*.pyc

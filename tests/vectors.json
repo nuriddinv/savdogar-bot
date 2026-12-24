@@ -1,0 +1,9 @@
+[
+  {"mode": "usd", "rate": 12800, "step": 1000, "lines": [{"price": 150, "qty": 1000, "price_uzs": null}], "uzs": 20000, "usd": 150},
+  {"mode": "usd", "rate": 12735, "step": 1000, "lines": [{"price": 99, "qty": 3000, "price_uzs": null}, {"price": 250, "qty": 1235, "price_uzs": null}], "uzs": 78000, "usd": 606},
+  {"mode": "usd", "rate": 12800, "step": 1000, "lines": [{"price": 156, "qty": 2000, "price_uzs": 20000}], "uzs": 40000, "usd": 313},
+  {"mode": "usd", "rate": 12750, "step": 1, "lines": [{"price": 1, "qty": 1, "price_uzs": null}], "uzs": 1, "usd": 0},
+  {"mode": "uzs", "rate": null, "step": 1000, "lines": [{"price": 12000, "qty": 1500, "price_uzs": null}], "uzs": 18000, "usd": 0},
+  {"mode": "uzs", "rate": null, "step": 500, "lines": [{"price": 7000, "qty": 333, "price_uzs": null}], "uzs": 2500, "usd": 0},
+  {"mode": "uzs", "rate": null, "step": 1000, "lines": [{"price": 9000, "qty": 2000, "price_uzs": 8500}], "uzs": 17000, "usd": 0}
+]
