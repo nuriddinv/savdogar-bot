@@ -167,6 +167,13 @@ export function outcome(status) {
   return 'unknown';
 }
 
+// Операция прошла: то, из чего она собрана, больше не нужно, иначе её можно отправить второй раз.
+export function finishOperation(store, path) {
+  store.pending = null;
+  if (path === 'sale') store.cart = emptyCart();
+  delete store.drafts[path];
+}
+
 export const RETRY_DELAYS = [1000, 2000, 3000, 5000, 8000, 10000];
 
 export async function withRetry(send, onWait, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),

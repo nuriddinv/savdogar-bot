@@ -126,3 +126,13 @@ test('UPC-A equals EAN-13 with a leading zero; suspicious rate is noticed', () =
   assert.equal(L.rateLooksWrong(12350, 12200), false);
   assert.equal(L.rateLooksWrong(12200, null), false);
 });
+
+test('a finished operation cannot be sent again from the same cart or draft', () => {
+  const cart = L.emptyCart();
+  L.addItem(cart, product(), false);
+  const store = { cart, pending: { path: 'sale' }, drafts: { receipt: [{ id: 1 }] } };
+  L.finishOperation(store, 'sale');
+  assert.deepEqual(store, { cart: L.emptyCart(), pending: null, drafts: { receipt: [{ id: 1 }] } });
+  L.finishOperation(store, 'receipt');
+  assert.deepEqual(store.drafts, {});
+});

@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import sqlite3
 from io import BytesIO
 from pathlib import Path
@@ -208,6 +209,15 @@ def test_bot_flows_through_real_dispatcher(world, tmp_path):
         assert "База тикланди" in await feed(click(OWNER, button.callback_data))
         assert world.scalar("SELECT COUNT(*) FROM sales") == 0
         assert "эскирган" in await feed(click(OWNER, button.callback_data))
+
+        packed = {**document, "file_name": "savdogar.db.gz"}
+        plain, upload["data"] = upload["data"], gzip.compress(upload["data"])
+        assert "Тиклансинми" in await feed(message(OWNER, document=packed))
+        button = next(m for m in sent if getattr(m, "reply_markup", None)).reply_markup.inline_keyboard[0][0]
+        assert "База тикланди" in await feed(click(OWNER, button.callback_data))
+        upload["data"] = plain  # не gzip
+        await feed(message(OWNER, document=packed))
+        assert not list((tmp_path / "pending").glob("*"))
 
         upload["data"] = sheet(["555", "Non", "pcs", 1, 0.5, 4, 0])
         excel_file = {**document, "file_name": "goods.xlsx"}

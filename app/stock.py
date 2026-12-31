@@ -8,7 +8,8 @@ from .errors import DomainError
 MAX_COST_MILLI = 10**18  # помещается в int64
 
 STOCK_SQL = (
-    "(SELECT COALESCE(SUM(qty_left),0) FROM batches b WHERE b.product_id=p.id) - "
+    # qty_left>0 не меняет сумму, но включает индекс batches_fifo
+    "(SELECT COALESCE(SUM(qty_left),0) FROM batches b WHERE b.product_id=p.id AND b.qty_left>0) - "
     "(SELECT COALESCE(SUM(qty-returned),0) FROM allocations a WHERE a.product_id=p.id AND a.batch_id IS NULL)"
 )
 

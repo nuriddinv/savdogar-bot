@@ -1,8 +1,11 @@
 """Копия базы и восстановление."""
 from __future__ import annotations
 
+import gzip
+import shutil
 import sqlite3
 import tempfile
+import zlib
 from pathlib import Path
 
 from . import db, money
@@ -10,6 +13,7 @@ from .core import MODES, ROUND_STEPS, Shop
 from .errors import DomainError
 
 MAX_SIZE = 20 * 1024 * 1024  # предел скачивания файлов ботом Telegram
+MAX_DB = 100 * 1024 * 1024   # база после распаковки
 HEADER = b"SQLite format 3\x00"
 
 
@@ -24,6 +28,30 @@ def make_copy(shop: Shop, target: Path) -> Path:
         finally:
             dst.close()
     return target
+
+
+def pack(copy: Path) -> Path:
+    """Копию больше предела скачивания сжимаем: иначе бот не смог бы принять её обратно."""
+    if copy.stat().st_size <= MAX_SIZE:
+        return copy
+    packed = copy.with_name(copy.name + ".gz")
+    with copy.open("rb") as src, gzip.open(packed, "wb", compresslevel=6) as dst:
+        shutil.copyfileobj(src, dst)
+    return packed
+
+
+def unpack(packed: Path, target: Path) -> None:
+    """Распаковать присланный .db.gz с ограничением размера."""
+    try:
+        with gzip.open(packed, "rb") as src, target.open("wb") as dst:
+            size = 0
+            while chunk := src.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_DB:
+                    raise DomainError("bad_backup", reason="size")
+                dst.write(chunk)
+    except (OSError, EOFError, zlib.error):
+        raise DomainError("bad_backup", reason="corrupt") from None
 
 
 MAX_ID = 10**12          # иначе подделанный счётчик не даст добавить новую запись
@@ -82,7 +110,7 @@ def validate(path: Path) -> dict:
         raise DomainError("bad_backup", reason=reason)
 
     size = path.stat().st_size
-    if not len(HEADER) < size <= MAX_SIZE:
+    if not len(HEADER) < size <= MAX_DB:
         fail("size")
     with path.open("rb") as f:
         if f.read(len(HEADER)) != HEADER:
@@ -126,7 +154,7 @@ def restore(shop: Shop, source: Path, owner: dict) -> Path:
         handled = [tuple(row) for row in con.execute("SELECT update_id, at FROM updates")]
     with tempfile.TemporaryDirectory(dir=shop.path.parent) as tmp:
         staged = Path(tmp) / "staged.db"
-        staged.write_bytes(source.read_bytes())
+        shutil.copyfile(source, staged)
         # тот, кто восстанавливает, остаётся владельцем (правим до подмены, чтобы подмена была одна)
         with db.tx(staged) as con:
             db.migrate(con)

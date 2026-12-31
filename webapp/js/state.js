@@ -90,7 +90,7 @@ export async function sendPending(onRejected) {
   const close = modal(el('p', { class: 'big-text', text: t('sending') }));
   try {
     const result = await call(path, body);
-    app.store.pending = null;
+    L.finishOperation(app.store, path);
     save();
     close();
     haptic('success');
@@ -120,11 +120,11 @@ export function pendingScreen(error) {
       el('div', { class: 'center' }, el('div', { class: 'stamp warn' }, icon('warn')), el('p', { text: t('unknown') }),
         error ? el('p', { class: 'error', text: errorText(error) }) : null),
       button(t('retry'), () => sendPending()),
-      // сервер сам сломался на этой операции: даём выйти, но только осознанно
-      error && error.status === 500 ? button(t('discard'), () => ask(t('discard_confirm'), () => {
+      // сервер сломался на этой операции или доступ изменился: даём выйти, но только осознанно
+      error && (error.status === 500 || error.status === 403) ? button(t('discard'), () => ask(t('discard_confirm'), () => {
         app.store.pending = null;
         save();
-        app.home();
+        if (app.me) app.home(); else location.reload();
       }), 'link') : '',
     );
   });

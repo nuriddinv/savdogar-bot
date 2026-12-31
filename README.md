@@ -62,7 +62,7 @@ Then test the template from scratch: install, sell, wait for sleep, wake, redepl
 - Restore: send the `.db` file to the bot and confirm. The file is checked; a safety copy of the current database is kept in `/data/backups`; whoever restores stays the owner. Disabled sellers do not regain access and old invites stop working.
 - Excel: `/export` sends the products; send an `.xlsx` back to import. You see a preview first. Stock and cost of existing products are not changed by import.
 
-The Telegram bot API lets a bot download files up to 20 MB, so a larger database cannot be restored through the chat.
+The Telegram bot API lets a bot download files up to 20 MB, so a database larger than that is sent as `.db.gz`. The bot accepts this file for restore too, up to 100 MB unpacked.
 
 ## Railway Free limits
 

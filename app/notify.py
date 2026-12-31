@@ -83,6 +83,7 @@ class Notifier:
     def __init__(self, shop: Shop, bot=None):
         self.shop, self.bot = shop, bot
         self._lock = asyncio.Lock()
+        self._copy_due = False  # отчёт ушёл, а копия базы ещё нет
 
     async def send_text(self, chat_id: int, text: str) -> None:
         await self.bot.send_message(chat_id, text)
@@ -103,9 +104,10 @@ class Notifier:
 
     async def backup(self, user: dict) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            copy = backup.make_copy(self.shop, Path(tmp) / "copy.db")
+            copy = backup.pack(backup.make_copy(self.shop, Path(tmp) / "copy.db"))
             await self.send_file(
-                user["id"], copy, f"savdogar-{self.shop.today()}.db", t(user["lang"], "backup_caption")
+                user["id"], copy, f"savdogar-{self.shop.today()}{''.join(copy.suffixes)}",
+                t(user["lang"], "backup_caption")
             )
 
     async def flush_closes(self) -> bool:
@@ -113,18 +115,19 @@ class Notifier:
         async with self._lock:
             owner = self.shop.owner()
             pending = reports.unsent(self.shop)
-            if not owner or not pending:
+            if not owner or not (pending or self._copy_due):
                 return not pending
             try:
                 for item in pending:
                     for part in split_text(format_report(item["report"], owner["lang"])):
                         await self.send_text(owner["id"], part)
+                    reports.mark_sent(self.shop, item["close_id"])  # сразу: сбой дальше не повторит этот отчёт
+                    self._copy_due = True
                 await self.backup(owner)
+                self._copy_due = False
             except Exception as exc:  # повторим при следующем запуске или закрытии
                 log.warning("отчёт не отправлен: %s", type(exc).__name__)
                 return False
-            for item in pending:
-                reports.mark_sent(self.shop, item["close_id"])
             return True
 
 

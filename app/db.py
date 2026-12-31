@@ -99,7 +99,8 @@ def tx(path: Path | str):
         try:
             yield con
         except BaseException:
-            con.execute("ROLLBACK")
+            if con.in_transaction:  # при нехватке диска SQLite отменяет транзакцию сам
+                con.execute("ROLLBACK")
             raise
         con.execute("COMMIT")
 

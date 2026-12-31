@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import zipfile
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from io import BytesIO
 from xml.parsers import expat
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 from . import money, stock
 from .core import Shop
@@ -24,6 +25,7 @@ DANGEROUS = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _safe(value: str) -> str:
+    value = ILLEGAL_CHARACTERS_RE.sub("", value)  # иначе один такой товар ломает весь экспорт
     return "'" + value if value.startswith(DANGEROUS) else value
 
 
@@ -59,7 +61,7 @@ def _number(value, scale: int, default: int | None = None) -> int:
         number = Decimal(str(value).replace(" ", "").replace("\xa0", "").replace(",", ".")) * scale
         if not number.is_finite() or number < 0 or number > 10**12 or number != number.to_integral_value():
             raise ValueError
-    except InvalidOperation:
+    except ArithmeticError:  # не число или слишком большое
         raise ValueError from None
     return int(number)
 
@@ -115,6 +117,13 @@ def _scan(stream) -> None:
     parser.Parse(b"", True)
 
 
+def _is_xml(stream) -> bool:
+    while chunk := stream.read(4096):  # пробелов в начале может быть сколько угодно
+        if head := chunk.lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n"):
+            return head.startswith(b"<")
+    return False
+
+
 def _check_archive(data: bytes) -> None:
     with zipfile.ZipFile(BytesIO(data)) as z:
         entries = z.infolist()
@@ -122,8 +131,8 @@ def _check_archive(data: bytes) -> None:
             raise DomainError("bad_file", reason="size")
         for entry in entries:
             with z.open(entry) as stream:
-                head = stream.read(64).lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n")
-            if head.startswith(b"<"):  # по содержимому, а не по имени: имя листа в архиве может быть любым
+                xml = _is_xml(stream)
+            if xml:  # по содержимому, а не по имени: имя листа в архиве может быть любым
                 with z.open(entry) as stream:
                     _scan(stream)
 
@@ -180,12 +189,17 @@ def preview(shop: Shop, data: bytes) -> dict:
                 unit = UNIT_NAMES.get(unit, unit)
                 if unit not in ("pcs", "kg"):
                     raise ValueError
+                if barcode:
+                    found = con.execute("SELECT id, unit FROM products WHERE barcode=?", (barcode,)).fetchone()
+                else:
+                    found = unnamed.get(name.casefold())
                 field = "price"
                 price = _number(values[3], scale)
                 field = "cost"
                 cost = _number(values[4], scale, 0)
                 field = "stock"
-                qty = _number(values[5], money.QTY, 0)
+                # у существующего товара остаток из файла не берём, а в экспорте он бывает отрицательным
+                qty = 0 if found else _number(values[5], money.QTY, 0)
                 field = "min"
                 min_qty = _number(values[6], money.QTY, 0)
                 if unit == "pcs" and (qty % money.QTY or min_qty % money.QTY):
@@ -195,10 +209,6 @@ def preview(shop: Shop, data: bytes) -> dict:
             except ValueError:
                 errors.append((number, field))
                 continue
-            if barcode:
-                found = con.execute("SELECT id, unit FROM products WHERE barcode=?", (barcode,)).fetchone()
-            else:
-                found = unnamed.get(name.casefold())
             key = barcode or name.casefold()
             if key in seen:
                 errors.append((number, "duplicate"))
@@ -209,7 +219,7 @@ def preview(shop: Shop, data: bytes) -> dict:
                 continue
             rows.append({
                 "id": found["id"] if found else None, "barcode": barcode, "name": name, "unit": unit,
-                "price": price, "cost": cost, "initial_qty": 0 if found else qty, "min_qty": min_qty, "active": True,
+                "price": price, "cost": cost, "initial_qty": qty, "min_qty": min_qty, "active": True,
             })
     new = sum(r["id"] is None for r in rows)
     return {"rows": rows, "errors": errors, "new": new, "update": len(rows) - new}

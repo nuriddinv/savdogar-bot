@@ -70,7 +70,7 @@ def id_list(v):
     return [integer(1)(x) for x in v]
 
 
-def items(spec: dict, limit: int = 200):
+def items(spec: dict, limit: int = 500):
     one = obj(spec)
 
     def check(v):

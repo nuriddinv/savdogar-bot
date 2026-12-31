@@ -157,7 +157,7 @@ def test_seller_returns_only_own_receipts_of_today(world, tmp_path):
         view = (await post("sales/get", {"sale_id": own["sale_id"]}))[1]
         assert view["returns"][0]["who"] == "Sotuvchi" and view["can_return"]
         world.clock.days(1)
-        assert (await back(3, late, SELLER))[0] == 403
+        assert (await back(3, late, SELLER))[0] == 422
         assert (await back(4, late, OWNER))[0] == 200
 
     run(world, tmp_path, scenario)

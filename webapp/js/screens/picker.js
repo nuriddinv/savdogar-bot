@@ -19,9 +19,10 @@ export function picker(onProduct, onUnknown) {
   const results = el('div', { class: 'results' });
   const field = input(t('search'), { type: 'search', enterkeyhint: 'search', maxlength: '64', placeholder: t('search') });
   let busy = false;
+  const waiting = []; // коды, считанные, пока сервер отвечает на предыдущий
 
   async function byCode(code) {
-    if (busy) return;
+    if (busy) { waiting.push(code); return; }
     busy = true;
     try {
       const { items } = await call('products/by_code', { code });
@@ -29,7 +30,10 @@ export function picker(onProduct, onUnknown) {
       results.replaceChildren();
       if (items.length) onProduct(items[0]);
       else { haptic('error'); onUnknown(code); }
-    } catch (error) { fail(error); } finally { busy = false; }
+    } catch (error) { fail(error); } finally {
+      busy = false;
+      if (results.isConnected && waiting.length) byCode(waiting.shift());
+    }
   }
 
   async function search() {
@@ -38,7 +42,7 @@ export function picker(onProduct, onUnknown) {
     try {
       const { items } = await call('products/list', { q: text });
       if (!results.isConnected) return;
-      const exact = items.find((p) => p.barcode === L.normBarcode(text));
+      const exact = items.find((p) => p.active && p.barcode === L.normBarcode(text));
       if (exact) { field.box.value = ''; results.replaceChildren(); onProduct(exact); return; }
       if (!items.length && /^\d{4,32}$/.test(text)) { results.replaceChildren(); onUnknown(text); return; }
       results.replaceChildren(...(items.length

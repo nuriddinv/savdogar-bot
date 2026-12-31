@@ -156,8 +156,9 @@ class Handlers:
         if not user:
             return
         lang, doc = user["lang"], message.document
-        suffix = Path(doc.file_name or "").suffix.lower()
-        limit = {".db": backup.MAX_SIZE, ".xlsx": excel.MAX_FILE}.get(suffix)
+        name = (doc.file_name or "").lower()
+        suffix = ".db.gz" if name.endswith(".db.gz") else Path(name).suffix
+        limit = {".db": backup.MAX_SIZE, ".db.gz": backup.MAX_SIZE, ".xlsx": excel.MAX_FILE}.get(suffix)
         if limit is None:
             await message.answer(t(lang, "unknown_file"))
             return
@@ -166,7 +167,18 @@ class Handlers:
             return
         key, path = self._store(suffix)
         await bot.download(doc, destination=path)
-        if suffix == ".db":
+        if suffix == ".db.gz":
+            packed, path = path, path.with_name(key + ".db")
+            try:
+                async with self.heavy:
+                    await asyncio.to_thread(backup.unpack, packed, path)
+            except DomainError:
+                path.unlink(missing_ok=True)
+                await message.answer(t(lang, "bad_backup"))
+                return
+            finally:
+                packed.unlink(missing_ok=True)
+        if suffix != ".xlsx":
             await self._preview_restore(message, lang, key, path)
         else:
             await self._preview_import(message, lang, key, path)

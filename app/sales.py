@@ -98,6 +98,10 @@ def sell(shop: Shop, con, user: dict, req: dict) -> dict:
             (sale_id, p["id"], p["name"], p["unit"], qty, price, price_uzs, line_weight, p["price"]),
         ).lastrowid
         cost = sum(q * c for _, q, c in taken)
+        # цена товара не покрывает себестоимость (или не задана): лимит скидки не мешает подбирать её своей ценой
+        if blocked and price_uzs is not None and not money.covers_cost(
+                mode, money.line_weight(mode, p["price"], None, qty, rate), cost, rate):
+            raise DomainError("discount_blocked", product_id=p["id"])
         if not money.covers_cost(mode, line_weight, cost, rate):
             raise DomainError("below_cost", product_id=p["id"])
         con.executemany(
@@ -184,7 +188,7 @@ def refund(shop: Shop, con, user: dict, sale_id: int, lines: list[dict]) -> dict
     if not s:
         raise DomainError("not_found")
     if not can_return(shop, s, user):
-        raise DomainError("return_owner_only", 403)
+        raise DomainError("return_owner_only")  # 422: операции точно нет, мини-апп может её забыть
     items = {r["id"]: r for r in con.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale_id,))}
     before = _returned(con, sale_id)
     after = dict(before)
